@@ -355,6 +355,24 @@ class TestTaskStatusDB:
                               task_row("bar", TaskStatus.BLOCKED, None, 0, 3)}
         assert set(deps) == {("foo", "bar", True)}
 
+    def test_add_task_with_completed_upstream(self, fresh_db):
+        fresh_db.add_task("upstream-task", requirements=[], max_tries=3)
+
+        with patch_datetime_now():
+            taskid = fresh_db.check_out_task()
+            assert taskid == "upstream-task"
+            fresh_db.mark_task_completed(taskid, success=True)
+
+        tasks, deps = get_tasks_and_deps(fresh_db)
+        assert tasks == {task_row("upstream-task", TaskStatus.COMPLETED, _DEFAULT_DATETIME, 1, 3)}
+        assert deps == set()
+
+        fresh_db.add_task("dependent-task", requirements=["upstream-task"], max_tries=3)
+        tasks, deps = get_tasks_and_deps(fresh_db)
+        assert tasks == {task_row("upstream-task", TaskStatus.COMPLETED, _DEFAULT_DATETIME, 1, 3),
+        task_row("dependent-task", TaskStatus.AVAILABLE, _DEFAULT_DATETIME, 1, 3)}
+
+
     def test_add_task_with_task_type(self, fresh_db):
         fresh_db.add_task("gpu-task", requirements=[], max_tries=3,
                           task_type="gpu")
